@@ -1,0 +1,2394 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Plan Room — AI Plan Set Auditor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+/* =====================================================================
+   PALETTE — drafting room
+   ===================================================================== */
+:root{
+  --paper:       #f2ece0;       /* tracing-paper cream */
+  --paper-warm:  #ebe4d3;
+  --ink:         #0e1a2b;       /* india ink */
+  --ink-soft:    #2b3a52;
+  --ink-mute:    #556378;
+  --rule:        #2b3a52;
+  --cyan:        #1a3f6b;       /* cyanotype blue */
+  --cyan-bright: #2a6fb3;
+  --ochre:       #a8761a;       /* drafting pencil */
+  --vermilion:   #b23a28;       /* red stamp */
+  --sage:        #3d6a3a;       /* green stamp */
+  --shadow:      rgba(14,26,43,.12);
+}
+
+* { box-sizing: border-box; }
+html, body { margin:0; padding:0; }
+
+body{
+  font-family:'EB Garamond', 'Georgia', serif;
+  background: var(--paper);
+  color: var(--ink);
+  min-height: 100vh;
+  line-height: 1.5;
+  /* drafting survey grid */
+  background-image:
+    linear-gradient(to right, rgba(14,26,43,.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(14,26,43,.045) 1px, transparent 1px),
+    radial-gradient(ellipse at top left, rgba(168,118,26,.05), transparent 60%),
+    radial-gradient(ellipse at bottom right, rgba(26,63,107,.06), transparent 55%);
+  background-size: 24px 24px, 24px 24px, 100% 100%, 100% 100%;
+}
+
+/* noise grain overlay */
+body::before{
+  content:"";
+  position:fixed; inset:0;
+  pointer-events:none;
+  opacity:.35;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .06 0 0 0 0 .1 0 0 0 0 .17 0 0 0 .08 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  z-index: 999;
+}
+
+/* =====================================================================
+   TYPOGRAPHY
+   ===================================================================== */
+h1, h2, h3, h4 { font-family:'EB Garamond', serif; font-weight:600; letter-spacing:.01em; }
+.mono { font-family:'JetBrains Mono', ui-monospace, monospace; }
+.sans { font-family:'Inter Tight', sans-serif; }
+.eyebrow{
+  font-family:'JetBrains Mono', monospace;
+  text-transform: uppercase;
+  font-size: 10.5px;
+  letter-spacing: .22em;
+  color: var(--ink-mute);
+}
+
+/* =====================================================================
+   LAYOUT
+   ===================================================================== */
+.wrap{ max-width: 1440px; margin: 0 auto; padding: 0 40px; }
+
+header.site{
+  padding: 36px 0 18px;
+  border-bottom: 1px solid rgba(14,26,43,.2);
+  position: relative;
+}
+header.site::after{
+  content:""; position:absolute; left:0; right:0; bottom:-4px;
+  height:1px; background: rgba(14,26,43,.15);
+}
+header .brand{
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: end;
+  gap: 28px;
+}
+header .mark{
+  width: 72px; height: 72px;
+  border: 1.5px solid var(--ink);
+  position: relative;
+  background: var(--paper-warm);
+}
+header .mark::before, header .mark::after{
+  content:""; position:absolute;
+}
+header .mark::before{
+  inset: 8px;
+  border: 1px solid var(--ink);
+}
+header .mark::after{
+  top:50%; left:50%;
+  width:36px; height:36px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  border: 1px solid var(--cyan);
+}
+header .title h1{
+  font-size: 46px;
+  margin: 0 0 2px;
+  letter-spacing: -.01em;
+  line-height: 1;
+}
+header .title h1 em{
+  font-style: italic;
+  color: var(--cyan);
+  font-weight: 500;
+}
+header .title .sub{
+  font-family:'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: var(--ink-mute);
+  margin-top: 6px;
+}
+header .stamp{
+  border: 2px solid var(--vermilion);
+  color: var(--vermilion);
+  padding: 8px 14px;
+  transform: rotate(-4deg);
+  font-family:'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  background: rgba(178,58,40,.04);
+  box-shadow: 0 0 0 3px var(--paper), 2px 2px 0 rgba(178,58,40,.15);
+}
+
+/* tick-mark row */
+.ticks{
+  display: flex; gap: 0;
+  padding: 14px 0;
+  border-bottom: 1px solid rgba(14,26,43,.15);
+  font-family:'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--ink-mute);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  justify-content: space-between;
+}
+.ticks span{ position: relative; padding-left: 14px;}
+.ticks span::before{
+  content:""; position:absolute; left:0; top:50%;
+  width:6px; height:1px; background: var(--ink-mute);
+  transform: translateY(-50%);
+}
+
+/* =====================================================================
+   DROP ZONE  (stage 1)
+   ===================================================================== */
+section.stage{ padding: 60px 0 90px; }
+
+.drop{
+  position: relative;
+  margin: 0 auto;
+  padding: 72px 40px;
+  max-width: 900px;
+  border: 2px dashed var(--ink-soft);
+  background:
+    repeating-linear-gradient(45deg, transparent 0 14px, rgba(14,26,43,.025) 14px 15px),
+    var(--paper-warm);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color .2s, transform .2s, background .2s;
+}
+.drop:hover, .drop.hot{
+  border-color: var(--cyan);
+  transform: translateY(-2px);
+}
+.drop.hot{
+  background:
+    repeating-linear-gradient(45deg, transparent 0 14px, rgba(26,63,107,.06) 14px 15px),
+    var(--paper-warm);
+}
+.drop .corners span{
+  position:absolute; width: 22px; height: 22px;
+  border: 2px solid var(--ink);
+}
+.drop .corners span:nth-child(1){ top:-2px; left:-2px; border-right:0; border-bottom:0; }
+.drop .corners span:nth-child(2){ top:-2px; right:-2px; border-left:0; border-bottom:0; }
+.drop .corners span:nth-child(3){ bottom:-2px; left:-2px; border-right:0; border-top:0; }
+.drop .corners span:nth-child(4){ bottom:-2px; right:-2px; border-left:0; border-top:0; }
+.drop h2{
+  font-size: 34px;
+  font-weight: 500;
+  margin: 0 0 6px;
+  letter-spacing: -.005em;
+}
+.drop h2 em{ font-style: italic; color: var(--cyan); }
+.drop p.drop-sub{
+  font-size: 15px;
+  color: var(--ink-mute);
+  margin: 0 0 22px;
+  font-style: italic;
+}
+.drop .btn-file{
+  display: inline-block;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 12px 28px;
+  font-family:'JetBrains Mono', monospace;
+  font-size: 12px;
+  letter-spacing: .2em;
+  text-transform: uppercase;
+  border: 0;
+  cursor: pointer;
+  transition: background .2s;
+}
+.drop .btn-file:hover{ background: var(--cyan); }
+.drop .demo{
+  display: block;
+  margin-top: 18px;
+  font-size: 13px;
+  color: var(--ink-mute);
+}
+.drop .demo a{
+  color: var(--cyan-bright);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* progress bar */
+.progress-wrap{
+  max-width: 900px;
+  margin: 22px auto 0;
+  display: none;
+}
+.progress-wrap.show{ display: block; }
+.progress-bar{
+  height: 6px;
+  background: rgba(14,26,43,.12);
+  position: relative;
+  overflow: hidden;
+}
+.progress-bar > div{
+  position: absolute; left:0; top:0; bottom:0;
+  background: var(--cyan);
+  width: 0%;
+  transition: width .25s ease;
+}
+.progress-label{
+  display: flex; justify-content: space-between;
+  font-family:'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: var(--ink-mute);
+  margin-top: 8px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+/* manifesto row */
+.manifesto{
+  margin: 64px auto 0;
+  max-width: 1200px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0;
+  border: 1px solid rgba(14,26,43,.2);
+  background: var(--paper-warm);
+}
+.manifesto > div{
+  padding: 28px 24px;
+  border-right: 1px solid rgba(14,26,43,.15);
+  position: relative;
+}
+.manifesto > div:last-child{ border-right: 0; }
+.manifesto .n{
+  font-family:'JetBrains Mono', monospace;
+  color: var(--cyan);
+  font-size: 12px;
+  letter-spacing: .2em;
+}
+.manifesto h3{
+  font-size: 22px;
+  margin: 6px 0 8px;
+  font-weight: 500;
+}
+.manifesto p{
+  font-size: 14px;
+  color: var(--ink-soft);
+  margin: 0;
+  line-height: 1.55;
+}
+
+/* =====================================================================
+   PIPELINE VIEW  (stage 2)
+   ===================================================================== */
+.pipeline{ display: none; }
+.pipeline.active{ display: block; }
+
+.pipeline-head{
+  padding: 26px 0 20px;
+  border-bottom: 1px solid rgba(14,26,43,.2);
+  display: flex; justify-content: space-between; align-items: end;
+  flex-wrap: wrap; gap: 16px;
+}
+.pipeline-head .file{
+  font-family:'JetBrains Mono', monospace;
+  font-size: 13px;
+  letter-spacing: .05em;
+  color: var(--ink);
+}
+.pipeline-head .file .lbl{
+  display:block; color: var(--ink-mute); font-size: 10.5px;
+  letter-spacing: .22em; text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.pipeline-body{
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  gap: 0;
+  min-height: 72vh;
+  margin-top: 20px;
+  border: 1px solid rgba(14,26,43,.2);
+  background: var(--paper-warm);
+}
+
+/* agent stack (left) */
+.agents{
+  border-right: 1px solid rgba(14,26,43,.15);
+  padding: 24px 20px;
+  background:
+    linear-gradient(var(--paper-warm), var(--paper-warm)),
+    repeating-linear-gradient(to bottom, transparent 0 23px, rgba(14,26,43,.05) 23px 24px);
+  background-blend-mode: normal, multiply;
+}
+.agents h3{
+  font-family:'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: .2em;
+  text-transform: uppercase;
+  color: var(--ink-mute);
+  margin: 0 0 18px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(14,26,43,.2);
+}
+
+.agent{
+  display: grid;
+  grid-template-columns: 32px 1fr auto;
+  gap: 12px;
+  align-items: start;
+  padding: 14px 0;
+  border-bottom: 1px dotted rgba(14,26,43,.2);
+  transition: background .2s;
+}
+.agent:last-child{ border-bottom: 0; }
+.agent.working{ background: rgba(26,63,107,.05); margin: 0 -20px; padding-left: 20px; padding-right: 20px; }
+.agent .dot{
+  width: 24px; height: 24px;
+  border: 1.5px solid var(--ink-soft);
+  display:flex; align-items:center; justify-content:center;
+  font-family:'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--paper);
+  position: relative;
+}
+.agent.done .dot{
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+.agent.working .dot{
+  border-color: var(--cyan);
+  color: var(--cyan);
+  animation: pulse 1s infinite;
+}
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(26,63,107,.3); }
+  50%      { box-shadow: 0 0 0 6px rgba(26,63,107,0); }
+}
+.agent .name{
+  font-size: 17px;
+  line-height: 1.2;
+  margin-top: 2px;
+}
+.agent .name .role{
+  display:block;
+  font-family:'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--ink-mute);
+  letter-spacing: .15em;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+.agent .state{
+  font-family:'JetBrains Mono', monospace;
+  font-size: 9.5px;
+  letter-spacing: .18em;
+  color: var(--ink-mute);
+  text-transform: uppercase;
+  padding-top: 5px;
+}
+.agent.working .state{ color: var(--cyan); }
+.agent.done .state{ color: var(--sage); }
+
+/* log stream (right) */
+.logs{
+  padding: 24px 28px;
+  overflow-y: auto;
+  max-height: 80vh;
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 23px, rgba(14,26,43,.04) 23px 24px);
+}
+.logs h3{
+  font-family:'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: .2em;
+  text-transform: uppercase;
+  color: var(--ink-mute);
+  margin: 0 0 18px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(14,26,43,.2);
+  display:flex; justify-content: space-between;
+}
+.log-entry{
+  padding: 8px 0;
+  font-family:'JetBrains Mono', monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+  display: grid;
+  grid-template-columns: 68px 120px 1fr;
+  gap: 14px;
+  align-items: start;
+  animation: slideIn .3s ease;
+}
+@keyframes slideIn {
+  from { opacity: 0; transform: translateX(-6px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+.log-entry .ts{ color: var(--ink-mute); font-size: 11px; }
+.log-entry .who{
+  color: var(--cyan);
+  text-transform: uppercase;
+  font-size: 10px;
+  letter-spacing: .14em;
+  padding-top: 2px;
+}
+.log-entry .msg{ color: var(--ink); }
+.log-entry .msg .det{
+  display: block;
+  color: var(--ink-mute);
+  font-family:'EB Garamond', serif;
+  font-style: italic;
+  font-size: 14px;
+  margin-top: 2px;
+}
+.log-entry.sys .who{ color: var(--ochre); }
+.log-entry.ok .msg::before   { content:"✓ "; color: var(--sage);     font-weight:700; }
+.log-entry.fail .msg::before { content:"✗ "; color: var(--vermilion); font-weight:700;}
+.log-entry.warn .msg::before { content:"⚠ "; color: var(--ochre);    font-weight:700;}
+
+/* =====================================================================
+   REPORT DASHBOARD  (stage 3)
+   ===================================================================== */
+.report{ display: none; }
+.report.active{ display: block; }
+
+.report-head{
+  padding: 26px 0 20px;
+  border-bottom: 1px solid rgba(14,26,43,.2);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 24px;
+  align-items: end;
+}
+.report-head h2{
+  font-size: 38px;
+  margin: 0;
+  font-weight: 500;
+  letter-spacing: -.005em;
+}
+.report-head h2 em{ color: var(--cyan); font-style: italic; }
+.report-head .actions{
+  display: flex; gap: 10px; flex-wrap: wrap;
+}
+.btn{
+  background: transparent;
+  border: 1.5px solid var(--ink);
+  color: var(--ink);
+  padding: 10px 18px;
+  font-family:'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background .2s, color .2s;
+}
+.btn:hover{ background: var(--ink); color: var(--paper); }
+.btn.primary{
+  background: var(--ink); color: var(--paper);
+}
+.btn.primary:hover{ background: var(--cyan); border-color: var(--cyan); }
+
+/* summary band */
+.summary{
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr 1fr;
+  gap: 0;
+  margin-top: 20px;
+  border: 1px solid rgba(14,26,43,.2);
+  background: var(--paper-warm);
+}
+.summary > div{
+  padding: 24px 22px;
+  border-right: 1px solid rgba(14,26,43,.15);
+}
+.summary > div:last-child{ border-right: 0; }
+.summary .lbl{
+  font-family:'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  color: var(--ink-mute);
+  margin-bottom: 10px;
+}
+.summary .val{
+  font-family:'EB Garamond', serif;
+  font-size: 42px;
+  line-height: 1;
+  font-weight: 500;
+  color: var(--ink);
+}
+.summary .val.score{
+  color: var(--cyan);
+}
+.summary .val small{
+  font-size: 18px;
+  color: var(--ink-mute);
+  margin-left: 4px;
+}
+.summary .sub{
+  font-size: 13px;
+  color: var(--ink-mute);
+  font-style: italic;
+  margin-top: 6px;
+}
+.grade-badge{
+  display: inline-flex;
+  align-items: center; justify-content: center;
+  width: 72px; height: 72px;
+  border: 3px solid var(--ink);
+  font-family:'EB Garamond', serif;
+  font-size: 46px;
+  font-weight: 600;
+  line-height: 1;
+  transform: rotate(-3deg);
+}
+.grade-badge.A{ color: var(--sage); border-color: var(--sage); }
+.grade-badge.B{ color: var(--cyan); border-color: var(--cyan); }
+.grade-badge.C{ color: var(--ochre); border-color: var(--ochre); }
+.grade-badge.D, .grade-badge.F{ color: var(--vermilion); border-color: var(--vermilion); }
+
+/* dashboard split */
+.dashboard{
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 0;
+  margin-top: 20px;
+  border: 1px solid rgba(14,26,43,.2);
+  min-height: 80vh;
+  background: var(--paper);
+}
+.pane-pdf{
+  border-right: 1px solid rgba(14,26,43,.2);
+  background: var(--paper-warm);
+  display: flex; flex-direction: column;
+}
+.pane-head{
+  padding: 14px 20px;
+  border-bottom: 1px solid rgba(14,26,43,.15);
+  display: flex; justify-content: space-between; align-items: center;
+  background: var(--paper);
+}
+.pane-head .t{
+  font-family:'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  color: var(--ink-mute);
+}
+.pane-head .nav{
+  display: flex; gap: 6px; align-items: center;
+  font-family:'JetBrains Mono', monospace;
+  font-size: 11px;
+}
+.pane-head .nav button{
+  border: 1px solid var(--ink-soft);
+  background: transparent;
+  width: 28px; height: 24px;
+  font-family:'JetBrains Mono', monospace;
+  cursor: pointer;
+  color: var(--ink);
+}
+.pane-head .nav button:hover{ background: var(--ink); color: var(--paper); }
+.pane-head .nav button:disabled{ opacity: .3; cursor: default; }
+.pdf-canvas-wrap{
+  flex: 1;
+  overflow: auto;
+  padding: 20px;
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 23px, rgba(14,26,43,.04) 23px 24px),
+    var(--paper-warm);
+}
+.pdf-canvas-wrap canvas{
+  display: block;
+  margin: 0 auto;
+  box-shadow: 0 4px 18px var(--shadow), 0 0 0 1px rgba(14,26,43,.2);
+  background: white;
+  max-width: 100%;
+  height: auto;
+}
+
+/* findings list */
+.pane-findings{
+  display: flex; flex-direction: column;
+}
+.findings-filter{
+  padding: 14px 20px;
+  display: flex; gap: 6px; flex-wrap: wrap;
+  border-bottom: 1px solid rgba(14,26,43,.15);
+  background: var(--paper);
+}
+.chip{
+  border: 1px solid var(--ink-soft);
+  background: transparent;
+  padding: 6px 12px;
+  font-family:'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  cursor: pointer;
+  color: var(--ink);
+}
+.chip:hover{ background: rgba(14,26,43,.06); }
+.chip.active{ background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.chip.fail.active{ background: var(--vermilion); border-color: var(--vermilion); }
+.chip.warn.active{ background: var(--ochre); border-color: var(--ochre); }
+.chip.pass.active{ background: var(--sage); border-color: var(--sage); }
+
+.findings{
+  overflow-y: auto;
+  flex: 1;
+  max-height: 78vh;
+}
+.finding{
+  padding: 18px 22px;
+  border-bottom: 1px solid rgba(14,26,43,.12);
+  transition: background .2s;
+}
+.finding:hover{ background: rgba(26,63,107,.03); }
+.finding .fhead{
+  display: flex; align-items: center; gap: 12px;
+  margin-bottom: 6px;
+}
+.badge{
+  font-family:'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 4px 9px;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  border: 1.5px solid;
+  background: var(--paper);
+}
+.badge.pass{ color: var(--sage);      border-color: var(--sage); }
+.badge.fail{ color: var(--vermilion); border-color: var(--vermilion); background: rgba(178,58,40,.08);}
+.badge.warn{ color: var(--ochre);     border-color: var(--ochre); }
+.badge.info{ color: var(--ink-mute);  border-color: var(--ink-mute); }
+.severity-dot{
+  width: 8px; height: 8px; border-radius: 50%;
+  display: inline-block;
+}
+.severity-dot.critical{ background: var(--vermilion); box-shadow: 0 0 0 3px rgba(178,58,40,.15); }
+.severity-dot.major   { background: var(--ochre); }
+.severity-dot.moderate{ background: var(--ink-mute); }
+.severity-dot.minor   { background: var(--ink-mute); opacity: .5; }
+
+.finding .rule-id{
+  font-family:'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: var(--ink-soft);
+  margin-left: auto;
+}
+.finding .code-ref{
+  font-family:'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: var(--cyan);
+  letter-spacing: .08em;
+  margin-bottom: 6px;
+}
+.finding .desc{
+  font-size: 15.5px;
+  color: var(--ink);
+  line-height: 1.45;
+  margin: 0 0 6px;
+}
+.finding .sum{
+  font-family:'JetBrains Mono', monospace;
+  font-size: 12px;
+  color: var(--ink-soft);
+  background: rgba(14,26,43,.04);
+  padding: 8px 12px;
+  border-left: 2px solid var(--cyan);
+  margin-top: 8px;
+}
+.finding .ev{
+  font-family:'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: var(--ink-mute);
+  margin-top: 6px;
+  font-style: italic;
+}
+
+/* footer */
+footer{
+  margin: 60px 0 28px;
+  padding-top: 22px;
+  border-top: 1px solid rgba(14,26,43,.2);
+  display: flex; justify-content: space-between; flex-wrap: wrap;
+  gap: 12px;
+  font-family:'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  color: var(--ink-mute);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+
+/* responsive */
+@media (max-width: 1100px){
+  .dashboard{ grid-template-columns: 1fr; }
+  .pane-pdf{ border-right: 0; border-bottom: 1px solid rgba(14,26,43,.2); }
+  .pipeline-body{ grid-template-columns: 1fr; }
+  .agents{ border-right: 0; border-bottom: 1px solid rgba(14,26,43,.15); }
+  .summary{ grid-template-columns: 1fr 1fr; }
+  .summary > div{ border-right: 1px solid rgba(14,26,43,.15); border-bottom: 1px solid rgba(14,26,43,.15); }
+  .summary > div:nth-child(2n){ border-right: 0; }
+  .summary > div:nth-last-child(-n+2){ border-bottom: 0; }
+  .manifesto{ grid-template-columns: 1fr; }
+  .manifesto > div{ border-right: 0; border-bottom: 1px solid rgba(14,26,43,.15); }
+  .manifesto > div:last-child{ border-bottom: 0; }
+}
+@media (max-width: 700px){
+  .wrap{ padding: 0 20px; }
+  header .brand{ grid-template-columns: 1fr; gap: 14px; }
+  header .title h1{ font-size: 34px; }
+  .drop{ padding: 48px 20px; }
+  .drop h2{ font-size: 24px; }
+  .report-head{ grid-template-columns: 1fr; }
+  .summary{ grid-template-columns: 1fr; }
+  .summary > div{ border-right: 0; }
+}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+<!-- =================================================================
+     HEADER
+     ================================================================= -->
+<header class="site">
+  <div class="brand">
+    <div class="mark" aria-hidden="true"></div>
+    <div class="title">
+      <h1>The <em>Plan Room</em></h1>
+      <div class="sub">A.I. Plan Set Auditor · Seven-Agent Pipeline</div>
+    </div>
+    <div class="stamp">Draft / Pre-Submittal</div>
+  </div>
+  <div class="ticks" aria-hidden="true">
+    <span>Intake</span>
+    <span>Survey</span>
+    <span>Index</span>
+    <span>Retrieve</span>
+    <span>Audit × 4</span>
+    <span>Synthesize</span>
+    <span>Report</span>
+  </div>
+</header>
+
+<!-- =================================================================
+     STAGE 1 — INTAKE
+     ================================================================= -->
+<section class="stage" id="stage-intake">
+  <div class="eyebrow" style="text-align:center; margin-bottom:18px;">01 — Intake the Drawings</div>
+  <div class="drop" id="drop">
+    <div class="corners" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+    <h2>Drop a <em>plan set</em> here.</h2>
+    <p class="drop-sub">Architectural, structural, MEP, fire & life-safety — a single PDF, any jurisdiction.</p>
+    <label class="btn-file">
+      Browse Files
+      <input type="file" id="file-input" accept="application/pdf" hidden />
+    </label>
+    <span class="demo">
+      or <a id="demo-link">load the demo plan set</a> to see it work without a PDF of your own
+    </span>
+  </div>
+
+  <div class="progress-wrap" id="progress-wrap">
+    <div class="progress-bar"><div id="progress-bar"></div></div>
+    <div class="progress-label">
+      <span id="progress-label">Uploading…</span>
+      <span id="progress-pct">0%</span>
+    </div>
+  </div>
+
+  <div class="manifesto">
+    <div>
+      <div class="n">01 / 03</div>
+      <h3>Seven specialists, one set of eyes.</h3>
+      <p>A Surveyor finds the jurisdiction. An Indexer catalogs the sheets. A Librarian retrieves the code. Four disciplined auditors scrutinize the details. A Chief Reviewer signs the report.</p>
+    </div>
+    <div>
+      <div class="n">02 / 03</div>
+      <h3>No API keys. No cloud.</h3>
+      <p>Everything runs inside your browser. The PDF never leaves your machine. PDF.js handles extraction; a built-in rule engine seeded with the IBC, NEC, NFPA and state amendments does the reasoning.</p>
+    </div>
+    <div>
+      <div class="n">03 / 03</div>
+      <h3>Values, not keywords.</h3>
+      <p>The auditors parse dimensions. A hallway called out at 32″ fails the 36″ minimum. A panel working space missing from notes gets flagged. Evidence is quoted back from the drawings.</p>
+    </div>
+  </div>
+</section>
+
+<!-- =================================================================
+     STAGE 2 — PIPELINE
+     ================================================================= -->
+<section class="pipeline" id="stage-pipeline">
+  <div class="pipeline-head">
+    <div class="file">
+      <span class="lbl">Reviewing</span>
+      <span id="file-name">—</span>
+    </div>
+    <div class="file" style="text-align:right;">
+      <span class="lbl">Elapsed</span>
+      <span id="elapsed" class="mono">0.0 s</span>
+    </div>
+  </div>
+
+  <div class="pipeline-body">
+    <div class="agents">
+      <h3>Agent Roster</h3>
+      <div id="agent-list"></div>
+    </div>
+    <div class="logs">
+      <h3>
+        <span>Live Reasoning Log</span>
+        <span id="log-count">0 entries</span>
+      </h3>
+      <div id="log-stream"></div>
+    </div>
+  </div>
+</section>
+
+<!-- =================================================================
+     STAGE 3 — REPORT
+     ================================================================= -->
+<section class="report" id="stage-report">
+  <div class="report-head">
+    <div>
+      <div class="eyebrow">03 — Compliance Audit</div>
+      <h2>The <em>Audit Report</em></h2>
+    </div>
+    <div class="actions">
+      <button class="btn" id="btn-restart">Review Another</button>
+      <button class="btn" id="btn-csv">Export CSV</button>
+      <button class="btn primary" id="btn-pdf">Export PDF</button>
+    </div>
+  </div>
+
+  <div class="summary">
+    <div>
+      <div class="lbl">Jurisdiction</div>
+      <div class="val" id="sum-juris" style="font-size:24px; line-height:1.15;">—</div>
+      <div class="sub" id="sum-juris-sub">—</div>
+    </div>
+    <div>
+      <div class="lbl">Compliance Score</div>
+      <div class="val score"><span id="sum-score">—</span><small>/100</small></div>
+      <div class="sub" id="sum-score-sub">—</div>
+    </div>
+    <div>
+      <div class="lbl">Breakdown</div>
+      <div class="val" style="font-size:22px; line-height:1.3; font-family:'JetBrains Mono', monospace;">
+        <span style="color:var(--sage)" id="sum-pass">0</span> ·
+        <span style="color:var(--ochre)" id="sum-warn">0</span> ·
+        <span style="color:var(--vermilion)" id="sum-fail">0</span>
+      </div>
+      <div class="sub">pass / warn / fail</div>
+    </div>
+    <div style="display:flex; align-items:center; justify-content:space-between;">
+      <div>
+        <div class="lbl">Grade</div>
+        <div class="sub" id="sum-grade-sub">—</div>
+      </div>
+      <div class="grade-badge" id="sum-grade">—</div>
+    </div>
+  </div>
+
+  <div class="dashboard">
+    <div class="pane-pdf">
+      <div class="pane-head">
+        <div class="t">Plan Set</div>
+        <div class="nav">
+          <button id="pdf-prev" title="Previous">‹</button>
+          <span id="pdf-page">1 / 1</span>
+          <button id="pdf-next" title="Next">›</button>
+        </div>
+      </div>
+      <div class="pdf-canvas-wrap" id="pdf-canvas-wrap">
+        <canvas id="pdf-canvas"></canvas>
+      </div>
+    </div>
+    <div class="pane-findings">
+      <div class="findings-filter" id="filter-bar">
+        <button class="chip active" data-filter="all">All</button>
+        <button class="chip fail" data-filter="fail">Failures</button>
+        <button class="chip warn" data-filter="warn">Warnings</button>
+        <button class="chip pass" data-filter="pass">Passing</button>
+        <button class="chip" data-filter="critical">Critical Only</button>
+      </div>
+      <div class="findings" id="findings-list"></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <span>Plan Room · Offline A.I. Plan Auditor</span>
+  <span id="footer-stats">—</span>
+</footer>
+
+</div>
+
+<!-- =====================================================================
+     SCRIPTS
+     ===================================================================== -->
+<script>
+/* ======================================================================
+   PDF.js worker
+   ====================================================================== */
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+/* ======================================================================
+   CODE KNOWLEDGE BASE
+   A structured corpus of checkable rules drawn from the IBC, IRC, NEC,
+   NFPA 13/72, IMC, IPC, IECC, ICC A117.1 / ADA — plus state and city
+   amendments (CA Title 24, FL HVHZ, WA WSEC, NYC, Chicago, Miami-Dade…).
+   Each rule has a machine-checkable predicate; the auditors reason over
+   extracted PDF text to pass / warn / fail / info each one.
+   ====================================================================== */
+const IBC_BASELINE = [
+  // ---- Architectural & Accessibility --------------------------------------
+  { id:"ARCH-HALL-WIDTH", discipline:"Architectural", code_ref:"IBC 1020.3",
+    description:"Corridor minimum width (occupant load ≥ 50) shall be 44 inches.",
+    check:{ type:"min_dimension", subject:"corridor", min_inches:44, aliases:["hallway","hall"] },
+    severity:"major" },
+  { id:"ARCH-HALL-RES", discipline:"Architectural", code_ref:"IRC R311.6",
+    description:"Residential hallways shall not be less than 36 inches wide.",
+    check:{ type:"min_dimension", subject:"hallway", min_inches:36, aliases:["hall","corridor"] },
+    severity:"major" },
+  { id:"ARCH-DOOR-WIDTH", discipline:"Architectural", code_ref:"IBC 1010.1.1",
+    description:"Egress doors shall provide a clear width of not less than 32 inches.",
+    check:{ type:"min_dimension", subject:"door", min_inches:32, aliases:["doorway"] },
+    severity:"critical" },
+  { id:"ARCH-CEILING-HT", discipline:"Architectural", code_ref:"IBC 1208.2 · IRC R305.1",
+    description:"Habitable rooms shall have a ceiling height of not less than 7'-6\" (90 in).",
+    check:{ type:"min_dimension", subject:"ceiling", min_inches:90 },
+    severity:"major" },
+  { id:"ARCH-GUARD-HT", discipline:"Architectural", code_ref:"IBC 1015.3",
+    description:"Guards shall be not less than 42 inches high.",
+    check:{ type:"min_dimension", subject:"guard", min_inches:42, aliases:["guardrail"] },
+    severity:"major" },
+  { id:"ARCH-HANDRAIL-HT", discipline:"Architectural", code_ref:"IBC 1014.2",
+    description:"Handrail height measured above stair nosings shall be 34–38 inches.",
+    check:{ type:"range_dimension", subject:"handrail", min_inches:34, max_inches:38 },
+    severity:"major" },
+  { id:"ARCH-STAIR-RISE", discipline:"Architectural", code_ref:"IBC 1011.5.2",
+    description:"Stair riser maximum 7 inches; tread minimum 11 inches.",
+    check:{ type:"required_note", patterns:[/\briser\b/i, /\btread\b/i] },
+    severity:"major" },
+  { id:"ADA-RAMP-SLOPE", discipline:"Accessibility", code_ref:"ICC A117.1 § 405 · ADA 405.2",
+    description:"Accessible ramps shall have a running slope no steeper than 1:12 (8.33%).",
+    check:{ type:"required_note", patterns:[/1\s*:\s*12/, /8\.33\s*%/, /max(?:imum)?\s+slope/i] },
+    severity:"major" },
+  { id:"ADA-RESTROOM", discipline:"Accessibility", code_ref:"ICC A117.1 § 604",
+    description:"At least one accessible water closet and lavatory required in public restrooms.",
+    check:{ type:"required_keyword",
+            patterns:[/accessible\s+(?:restroom|toilet|water\s*closet|stall)/i,
+                      /ADA(?:\s+compliant)?\s+(?:restroom|toilet|stall)/i] },
+    severity:"major" },
+
+  // ---- Structural ---------------------------------------------------------
+  { id:"STR-LIVE-LOAD", discipline:"Structural", code_ref:"IBC 1607 · ASCE 7 T.4.3-1",
+    description:"Design live loads shall be noted (residential ≥ 40 psf, office ≥ 50 psf, assembly ≥ 100 psf).",
+    check:{ type:"required_note", patterns:[/live\s+load/i, /\d+\s*psf/i] },
+    severity:"critical" },
+  { id:"STR-WIND", discipline:"Structural", code_ref:"ASCE 7-16 Ch. 26",
+    description:"Basic design wind speed (V) shall be noted in the structural general notes.",
+    check:{ type:"required_note", patterns:[/wind\s+speed/i, /V(?:ult)?\s*=\s*\d+/i, /\d+\s*mph/i] },
+    severity:"critical" },
+  { id:"STR-SEISMIC", discipline:"Structural", code_ref:"ASCE 7-16 Ch. 11",
+    description:"Seismic Design Category (SDC) and Site Class shall be specified.",
+    check:{ type:"required_note",
+            patterns:[/seismic\s+design\s+category/i, /\bSDC\b/, /site\s+class/i, /\bS[_-]?DS\b/, /\bS[_-]?D1\b/] },
+    severity:"critical" },
+  { id:"STR-SNOW", discipline:"Structural", code_ref:"ASCE 7-16 Ch. 7",
+    description:"Ground snow load (Pg) shall be noted where applicable.",
+    check:{ type:"required_note", patterns:[/snow\s+load/i, /Pg\s*=/i, /ground\s+snow/i] },
+    severity:"moderate" },
+  { id:"STR-SOIL", discipline:"Structural", code_ref:"IBC 1803",
+    description:"Soil bearing capacity / geotech parameters shall be specified.",
+    check:{ type:"required_note", patterns:[/soil\s+bearing/i, /\bpsf\b.*bearing/i, /geotech/i] },
+    severity:"major" },
+
+  // ---- Electrical (NEC) ---------------------------------------------------
+  { id:"NEC-PANEL-WORKSPACE", discipline:"Electrical", code_ref:"NEC 110.26(A)",
+    description:"Working space in front of panels: 36 in depth, 30 in width (or panel width).",
+    check:{ type:"required_note",
+            // Require a clearance callout with dimension, not just the phrase
+            patterns:[/working\s+space[^\n]{0,80}(?:36|30)\s*["″]/i,
+                      /clear(?:ance)?\s+in\s+front[^\n]{0,40}(?:36|30)\s*["″]/i,
+                      /110\.26\s*[\s\S]{0,40}(?:36|30)\s*["″]?/i] },
+    severity:"major" },
+  { id:"NEC-AFCI", discipline:"Electrical", code_ref:"NEC 210.12",
+    description:"AFCI protection required on specified 120V branch circuits in dwelling units.",
+    check:{ type:"required_keyword", patterns:[/\bAFCI\b/, /arc[-\s]?fault/i] },
+    severity:"major" },
+  { id:"NEC-GFCI", discipline:"Electrical", code_ref:"NEC 210.8",
+    description:"GFCI protection required in bathrooms, kitchens, garages, outdoor, and wet locations.",
+    check:{ type:"required_keyword", patterns:[/\bGFCI\b/, /ground[-\s]?fault/i] },
+    severity:"major" },
+  { id:"NEC-SERVICE-RATING", discipline:"Electrical", code_ref:"NEC 230.42 · 230.79",
+    description:"Service entrance ampacity shall be specified on the electrical one-line.",
+    check:{ type:"required_note",
+            patterns:[/\d+\s*A(?:MP)?\s+service/i, /service\s+size/i, /main\s+breaker/i, /\bMCB\b/] },
+    severity:"major" },
+  { id:"NEC-GROUNDING", discipline:"Electrical", code_ref:"NEC Art. 250",
+    description:"Grounding electrode system shall be detailed.",
+    check:{ type:"required_keyword", patterns:[/grounding\s+electrode/i, /\bGEC\b/, /ground\s+rod/i] },
+    severity:"moderate" },
+
+  // ---- Fire & Life Safety -------------------------------------------------
+  { id:"FLS-SPRINKLER", discipline:"Fire & Life Safety", code_ref:"IFC 903 · NFPA 13",
+    description:"Automatic sprinkler system required by area / occupancy.",
+    check:{ type:"required_keyword", patterns:[/NFPA\s*13/, /sprinkler\s+system/i, /fire\s+sprinkler/i] },
+    severity:"critical" },
+  { id:"FLS-ALARM", discipline:"Fire & Life Safety", code_ref:"IFC 907 · NFPA 72",
+    description:"Fire alarm system shall be designed per NFPA 72 where required.",
+    check:{ type:"required_keyword", patterns:[/NFPA\s*72/, /fire\s+alarm/i, /smoke\s+detect/i] },
+    severity:"critical" },
+  { id:"FLS-EXTINGUISHER", discipline:"Fire & Life Safety", code_ref:"IFC 906 · NFPA 10",
+    description:"Portable fire extinguishers with travel distance ≤ 75 ft.",
+    check:{ type:"required_keyword", patterns:[/fire\s+extinguisher/i, /NFPA\s*10/] },
+    severity:"moderate" },
+  { id:"FLS-EXIT-SIGN", discipline:"Fire & Life Safety", code_ref:"IBC 1013",
+    description:"Illuminated exit signs required along the means of egress.",
+    check:{ type:"required_keyword", patterns:[/exit\s+sign/i, /illuminated\s+exit/i] },
+    severity:"major" },
+  { id:"FLS-EGRESS-CAP", discipline:"Fire & Life Safety", code_ref:"IBC 1005.3",
+    description:"Egress capacity: 0.2 in/occupant (other), 0.3 in/occupant (stairs).",
+    check:{ type:"required_note", patterns:[/occupant\s+load/i, /egress\s+(?:width|capacity)/i] },
+    severity:"major" },
+  { id:"FLS-TRAVEL-DIST", discipline:"Fire & Life Safety", code_ref:"IBC 1017",
+    description:"Common path of egress travel and exit access travel distance shall be indicated.",
+    check:{ type:"required_note", patterns:[/travel\s+distance/i, /common\s+path/i] },
+    severity:"major" },
+
+  // ---- Mechanical / Plumbing ---------------------------------------------
+  { id:"MEP-VENT", discipline:"Mechanical", code_ref:"IMC 403 · ASHRAE 62.1",
+    description:"Ventilation rates shall be shown on the mechanical schedule.",
+    check:{ type:"required_note", patterns:[/ventilation\s+rate/i, /\bcfm\b/i, /ASHRAE\s*62/] },
+    severity:"major" },
+  { id:"MEP-FIXTURES", discipline:"Plumbing", code_ref:"IPC T.403.1",
+    description:"Plumbing fixture counts shall meet minimum for occupancy.",
+    check:{ type:"required_note", patterns:[/fixture\s+count/i, /plumbing\s+fixture/i, /water\s+closet/i] },
+    severity:"major" },
+
+  // ---- Energy -------------------------------------------------------------
+  { id:"ENR-IECC", discipline:"Energy", code_ref:"IECC C401 · R401",
+    description:"IECC compliance path (prescriptive or performance) shall be identified.",
+    check:{ type:"required_keyword",
+            patterns:[/\bIECC\b/, /energy\s+code/i, /R[-\s]?value/i, /U[-\s]?factor/i] },
+    severity:"major" },
+
+  // ---- General ------------------------------------------------------------
+  { id:"GEN-CODE-ANALYSIS", discipline:"General", code_ref:"IBC Ch. 3–5",
+    description:"Code analysis (occupancy, construction type, allowable area, height) shall be provided.",
+    check:{ type:"required_note",
+            patterns:[/code\s+analysis/i, /occupancy\s+(?:group|classification)/i,
+                      /construction\s+type/i, /type\s+[IVX]+[-\s]?[AB]?/i] },
+    severity:"critical" },
+  { id:"GEN-TITLE-BLOCK", discipline:"General", code_ref:"Standard Practice",
+    description:"Every sheet shall carry a complete title block (address, date, sheet number).",
+    check:{ type:"required_keyword",
+            patterns:[/project\s+address/i, /sheet\s+(?:no|number|#)/i, /date\s*[:\-]/i] },
+    severity:"moderate" },
+];
+
+const STATE_AMENDMENTS = {
+  CA:[
+    { id:"CA-CBC-SEISMIC", discipline:"Structural", code_ref:"CBC 2022 Ch. 16A",
+      description:"California Building Code seismic amendments — SDS, SD1, Risk Category.",
+      check:{ type:"required_note",
+              patterns:[/\bCBC\b/, /California\s+Building\s+Code/i, /\bSDS\b/, /\bSD1\b/,
+                        /risk\s+category/i] },
+      severity:"critical" },
+    { id:"CA-T24-ENERGY", discipline:"Energy", code_ref:"California Title 24 Part 6",
+      description:"Title 24 energy compliance forms (CF1R) shall be included.",
+      check:{ type:"required_keyword", patterns:[/title\s*24/i, /\bCF1R\b/, /T[-\s]?24/] },
+      severity:"critical" },
+    { id:"CA-CALGREEN", discipline:"Energy", code_ref:"CALGreen Part 11",
+      description:"CALGreen mandatory measures checklist required.",
+      check:{ type:"required_keyword", patterns:[/CAL[-\s]?Green/i, /green\s+building\s+standards/i] },
+      severity:"major" },
+  ],
+  FL:[
+    { id:"FL-HVHZ", discipline:"Structural", code_ref:"FBC 1620 · HVHZ",
+      description:"HVHZ: impact-rated openings and product approvals (NOA) required.",
+      check:{ type:"required_keyword",
+              patterns:[/impact[-\s]?rated/i, /\bHVHZ\b/, /hurricane\s+(?:strap|clip|tie)/i, /\bNOA\b/] },
+      severity:"critical" },
+    { id:"FL-WIND-SPEED", discipline:"Structural", code_ref:"FBC 1609",
+      description:"Ultimate design wind speed ≥ 170 mph typically required in Miami-Dade / Broward.",
+      check:{ type:"required_note",
+              patterns:[/V(?:ult)?\s*=\s*1[5-9]\d\s*mph/i, /wind\s+speed\s*[:=]?\s*1[5-9]\d/i] },
+      severity:"critical" },
+  ],
+  WA:[
+    { id:"WA-ENERGY", discipline:"Energy", code_ref:"WSEC 2021",
+      description:"Washington State Energy Code credits and compliance path required.",
+      check:{ type:"required_keyword",
+              patterns:[/\bWSEC\b/, /Washington\s+State\s+Energy\s+Code/i, /energy\s+credit/i] },
+      severity:"major" },
+    { id:"WA-SEISMIC-D", discipline:"Structural", code_ref:"WA Amendments · ASCE 7",
+      description:"Puget Sound region is typically SDC D; verify SDC callout.",
+      check:{ type:"required_note",
+              patterns:[/SDC\s*[:=]?\s*D\b/i, /seismic\s+design\s+category\s*[:=]?\s*D\b/i] },
+      severity:"major" },
+  ],
+  NY:[
+    { id:"NYC-BC", discipline:"General", code_ref:"NYC Building Code",
+      description:"NYC-specific BC amendments apply; reference required in title block.",
+      check:{ type:"required_keyword", patterns:[/NYC\s+BC/i, /New\s+York\s+City\s+Building\s+Code/i] },
+      severity:"major" },
+  ],
+  TX:[
+    { id:"TX-WINDSTORM", discipline:"Structural", code_ref:"TDI Windstorm",
+      description:"Coastal TX counties require TDI windstorm certification (WPI-8).",
+      check:{ type:"required_keyword", patterns:[/\bTDI\b/, /WPI[-\s]?8/, /windstorm\s+certif/i] },
+      severity:"major" },
+  ],
+  IL:[
+    { id:"IL-ACCESS", discipline:"Accessibility", code_ref:"Illinois Accessibility Code",
+      description:"IL Accessibility Code applies in addition to ANSI A117.1.",
+      check:{ type:"required_keyword", patterns:[/Illinois\s+Accessibility/i, /\bIAC\b/] },
+      severity:"major" },
+  ],
+};
+
+const CITY_AMENDMENTS = {
+  SAN_FRANCISCO:[
+    { id:"SF-SOFT-STORY", discipline:"Structural", code_ref:"SF EBC Ch. 4D",
+      description:"Soft-story retrofit ordinance applies to certain wood-frame buildings.",
+      check:{ type:"required_note", patterns:[/soft[-\s]?story/i, /Ch(?:apter)?\s*4D/i] },
+      severity:"major" },
+  ],
+  MIAMI:[
+    { id:"MIA-NOA", discipline:"Structural", code_ref:"Miami-Dade Product Approval",
+      description:"Exterior products require Miami-Dade NOA or FL Product Approval numbers.",
+      check:{ type:"required_keyword",
+              patterns:[/NOA\s*#?\s*\d+/i, /Miami[-\s]?Dade\s+approval/i, /FL\s*#?\s*\d+/i] },
+      severity:"critical" },
+  ],
+  SEATTLE:[
+    { id:"SEA-ENERGY", discipline:"Energy", code_ref:"Seattle Energy Code",
+      description:"Seattle Energy Code supersedes WSEC within city limits.",
+      check:{ type:"required_keyword", patterns:[/Seattle\s+Energy\s+Code/i, /\bSEC\b/] },
+      severity:"major" },
+    { id:"SEA-GREEN-FACTOR", discipline:"General", code_ref:"SMC 23.86.019",
+      description:"Seattle Green Factor score required for most commercial / multifamily.",
+      check:{ type:"required_keyword", patterns:[/Green\s+Factor/i] },
+      severity:"moderate" },
+  ],
+  NEW_YORK:[
+    { id:"NYC-LL97", discipline:"Energy", code_ref:"NYC Local Law 97",
+      description:"Local Law 97 carbon emissions limits apply to buildings > 25,000 sf.",
+      check:{ type:"required_keyword", patterns:[/Local\s+Law\s*97/i, /LL\s*97/i] },
+      severity:"major" },
+  ],
+  CHICAGO:[
+    { id:"CHI-HIGHRISE", discipline:"Fire & Life Safety", code_ref:"Chicago Construction Codes 14B",
+      description:"Chicago high-rise life-safety: areas of refuge and enhanced stairs.",
+      check:{ type:"required_keyword",
+              patterns:[/area\s+of\s+refuge/i, /Chicago\s+Construction\s+Codes/i] },
+      severity:"major" },
+  ],
+  HOUSTON:[
+    { id:"HOU-FLOOD", discipline:"General", code_ref:"Houston Ch. 19 Floodplain",
+      description:"Houston floodplain / drainage requirements within mapped zones.",
+      check:{ type:"required_keyword", patterns:[/floodplain/i, /flood\s+zone/i, /\bBFE\b/] },
+      severity:"major" },
+  ],
+};
+
+/* ======================================================================
+   JURISDICTION LOOKUP
+   ====================================================================== */
+const US_STATES = {
+  AL:"Alabama",AK:"Alaska",AZ:"Arizona",AR:"Arkansas",CA:"California",CO:"Colorado",
+  CT:"Connecticut",DE:"Delaware",FL:"Florida",GA:"Georgia",HI:"Hawaii",ID:"Idaho",
+  IL:"Illinois",IN:"Indiana",IA:"Iowa",KS:"Kansas",KY:"Kentucky",LA:"Louisiana",
+  ME:"Maine",MD:"Maryland",MA:"Massachusetts",MI:"Michigan",MN:"Minnesota",MS:"Mississippi",
+  MO:"Missouri",MT:"Montana",NE:"Nebraska",NV:"Nevada",NH:"New Hampshire",NJ:"New Jersey",
+  NM:"New Mexico",NY:"New York",NC:"North Carolina",ND:"North Dakota",OH:"Ohio",OK:"Oklahoma",
+  OR:"Oregon",PA:"Pennsylvania",RI:"Rhode Island",SC:"South Carolina",SD:"South Dakota",
+  TN:"Tennessee",TX:"Texas",UT:"Utah",VT:"Vermont",VA:"Virginia",WA:"Washington",
+  WV:"West Virginia",WI:"Wisconsin",WY:"Wyoming",DC:"District of Columbia",
+};
+const STATE_NAME_TO_ABBR = Object.fromEntries(
+  Object.entries(US_STATES).map(([k,v]) => [v.toLowerCase(), k])
+);
+const MAJOR_CITIES = {
+  "new york":["NY","NEW_YORK"], "nyc":["NY","NEW_YORK"],
+  "manhattan":["NY","NEW_YORK"], "brooklyn":["NY","NEW_YORK"],
+  "los angeles":["CA","LOS_ANGELES"], "san francisco":["CA","SAN_FRANCISCO"],
+  "san diego":["CA","SAN_DIEGO"], "oakland":["CA","OAKLAND"],
+  "san jose":["CA","SAN_JOSE"], "sacramento":["CA","SACRAMENTO"],
+  "miami":["FL","MIAMI"], "orlando":["FL","ORLANDO"], "tampa":["FL","TAMPA"],
+  "jacksonville":["FL","JACKSONVILLE"], "fort lauderdale":["FL","FORT_LAUDERDALE"],
+  "seattle":["WA","SEATTLE"], "bellevue":["WA","BELLEVUE"],
+  "tacoma":["WA","TACOMA"], "spokane":["WA","SPOKANE"],
+  "chicago":["IL","CHICAGO"],
+  "houston":["TX","HOUSTON"], "dallas":["TX","DALLAS"], "austin":["TX","AUSTIN"],
+  "san antonio":["TX","SAN_ANTONIO"], "fort worth":["TX","FORT_WORTH"],
+  "phoenix":["AZ","PHOENIX"], "tucson":["AZ","TUCSON"],
+  "denver":["CO","DENVER"], "boston":["MA","BOSTON"],
+  "philadelphia":["PA","PHILADELPHIA"], "pittsburgh":["PA","PITTSBURGH"],
+  "atlanta":["GA","ATLANTA"], "portland":["OR","PORTLAND"],
+  "las vegas":["NV","LAS_VEGAS"], "minneapolis":["MN","MINNEAPOLIS"],
+  "detroit":["MI","DETROIT"], "washington":["DC","WASHINGTON_DC"],
+};
+const COUNTY_HINTS = {
+  "miami-dade":["FL","MIAMI"], "miami dade":["FL","MIAMI"],
+  "broward":["FL","FORT_LAUDERDALE"],
+  "king county":["WA","SEATTLE"],
+  "los angeles county":["CA","LOS_ANGELES"],
+  "cook county":["IL","CHICAGO"],
+  "harris county":["TX","HOUSTON"],
+};
+
+/* ======================================================================
+   DIMENSION PARSING
+   ====================================================================== */
+function dimToInches(raw){
+  const s = raw.trim();
+  // 3'-6", 3' 6", 3'-6 1/2"
+  let m = s.match(/^(\d+)\s*['′]\s*-?\s*(\d+(?:\.\d+)?)\s*(?:(\d+)\/(\d+))?\s*["″]?$/);
+  if(m){
+    let inches = parseFloat(m[2]);
+    if(m[3] && m[4]) inches += parseInt(m[3])/parseInt(m[4]);
+    return parseInt(m[1])*12 + inches;
+  }
+  // 36" or 36
+  m = s.match(/^(\d+(?:\.\d+)?)\s*["″]?$/);
+  if(m) return parseFloat(m[1]);
+  return null;
+}
+
+const DIM_RE = /(\d{1,2}\s*['′]\s*-?\s*\d{1,2}(?:\.\d+)?\s*["″]?|\d{1,3}(?:\.\d+)?\s*["″])/g;
+const SUBJ_DIM_RE = /([A-Za-z][A-Za-z\s/-]{2,30}?)[^A-Za-z0-9\n]{0,25}(\d{1,2}\s*['′]\s*-?\s*\d{1,2}(?:\.\d+)?\s*["″]?|\d{1,3}(?:\.\d+)?\s*["″])/gi;
+
+/* ======================================================================
+   DEMO PLAN SET
+   A hand-crafted synthetic plan set text used when the user clicks
+   "load the demo plan set". Has intentional compliance issues seeded.
+   ====================================================================== */
+const DEMO_TEXT = [
+  {
+    sheet:"G-000", title:"COVER SHEET",
+    text:
+`SUNRISE COMMERCIAL TENANT IMPROVEMENT
+PROJECT ADDRESS: 1420 4TH AVENUE
+SEATTLE, WA 98101
+KING COUNTY
+
+SHEET INDEX:
+G-000 COVER SHEET
+A-101 FLOOR PLAN
+A-201 REFLECTED CEILING
+S-100 FOUNDATION PLAN
+S-200 FRAMING PLAN
+E-100 ELECTRICAL PLAN
+P-100 PLUMBING PLAN
+M-100 MECHANICAL PLAN
+FP-100 FIRE PROTECTION
+
+APPLICABLE CODES:
+2021 INTERNATIONAL BUILDING CODE
+2021 WSEC
+2020 NEC
+NFPA 13 SPRINKLER SYSTEM
+NFPA 72 FIRE ALARM
+
+CODE ANALYSIS:
+OCCUPANCY GROUP: B (BUSINESS)
+CONSTRUCTION TYPE: II-B
+TOTAL AREA: 8,400 SF
+SPRINKLER SYSTEM: YES (NFPA 13)
+DATE: 2026-03-12
+SHEET NO: G-000`
+  },
+  {
+    sheet:"A-101", title:"FLOOR PLAN",
+    text:
+`FLOOR PLAN — LEVEL 1
+SCALE 1/8" = 1'-0"
+
+MAIN CORRIDOR 46"
+SECONDARY HALLWAY 32"
+EGRESS DOOR 36"
+MAIN ENTRY DOOR 36"
+OFFICE DOOR 30"
+CEILING 8'-6"
+ACCESSIBLE RESTROOM INCL. ADA COMPLIANT STALL
+MAX SLOPE AT RAMP 1:12
+GUARDRAIL 42"
+HANDRAIL 34"
+
+EXIT SIGN (ILLUMINATED) AT EACH EXIT
+TRAVEL DISTANCE: 185 FT MAX
+OCCUPANT LOAD: 82
+SHEET NO: A-101`
+  },
+  {
+    sheet:"S-200", title:"STRUCTURAL NOTES",
+    text:
+`STRUCTURAL GENERAL NOTES
+
+DESIGN LIVE LOADS:
+  OFFICE AREAS: 50 PSF
+  CORRIDORS:    100 PSF
+  ROOF LIVE:    20 PSF
+
+WIND SPEED V = 98 MPH (RISK CATEGORY II)
+EXPOSURE: C
+SNOW LOAD Pg = 20 PSF
+
+SEISMIC DESIGN CATEGORY: D
+SITE CLASS: D
+SDS = 0.95, SD1 = 0.55
+RISK CATEGORY II
+
+SOIL BEARING: 2,500 PSF (ASSUMED; VERIFY WITH GEOTECH)
+
+SHEET NO: S-200`
+  },
+  {
+    sheet:"E-100", title:"ELECTRICAL",
+    text:
+`ELECTRICAL ONE-LINE DIAGRAM AND NOTES
+
+MAIN SERVICE: 400 A, 208Y/120V, 3-PHASE, 4-WIRE
+MAIN BREAKER MCB
+ALL 120V DWELLING CIRCUITS: AFCI PROTECTED
+BATHROOMS, KITCHENS, OUTDOOR: GFCI PROTECTED
+GROUNDING ELECTRODE PER NEC ART 250
+(NO WORKING SPACE CALLOUTS PROVIDED — TBD)
+
+SHEET NO: E-100`
+  },
+  {
+    sheet:"M-100", title:"MECHANICAL",
+    text:
+`MECHANICAL SCHEDULE
+VENTILATION RATE PER ASHRAE 62.1
+OFFICE AREAS: 5 CFM/PERSON + 0.06 CFM/SF
+RESTROOMS: 50 CFM EXHAUST
+
+SHEET NO: M-100`
+  },
+  {
+    sheet:"P-100", title:"PLUMBING",
+    text:
+`PLUMBING FIXTURE COUNT
+MALE WC: 2, FEMALE WC: 2
+LAV: 4
+URINAL: 1
+OCCUPANCY GROUP B
+
+SHEET NO: P-100`
+  },
+  {
+    sheet:"FP-100", title:"FIRE PROTECTION",
+    text:
+`FIRE SPRINKLER SYSTEM PER NFPA 13
+FIRE ALARM PER NFPA 72, SMOKE DETECTION THROUGHOUT
+FIRE EXTINGUISHERS PER NFPA 10, TRAVEL DISTANCE < 75 FT
+(NO EGRESS WIDTH CALCULATION PROVIDED)
+
+SHEET NO: FP-100`
+  },
+];
+
+/* ======================================================================
+   PDF INGESTION (PDF.js)
+   ====================================================================== */
+async function extractPdf(arrayBuffer){
+  const pdf = await pdfjsLib.getDocument({data: arrayBuffer}).promise;
+  const pages = [];
+  const fullParts = [];
+  for(let i=1; i<=pdf.numPages; i++){
+    const page = await pdf.getPage(i);
+    const viewport = page.getViewport({scale:1});
+    const tc = await page.getTextContent();
+    let allText = "";
+    let tbText  = "";
+    for(const item of tc.items){
+      const s = item.str + " ";
+      allText += s;
+      // Title block region: right 40% × bottom 45%
+      const [,,e,f] = item.transform;  // tx = e, ty = f
+      if(e > viewport.width * 0.55 && f < viewport.height * 0.48){
+        tbText += s;
+      }
+    }
+    pages.push({
+      index: i-1,
+      width: viewport.width,
+      height: viewport.height,
+      text: allText.trim(),
+      title_block_text: tbText.trim(),
+    });
+    fullParts.push(allText);
+  }
+  return { pdfjs_doc: pdf, page_count: pdf.numPages, pages, full_text: fullParts.join("\n") };
+}
+
+/* Build a synthetic extracted-doc from DEMO_TEXT so the demo runs
+   without a real PDF. Shape matches what extractPdf returns. */
+function buildDemoDoc(){
+  const pages = DEMO_TEXT.map((p,i) => {
+    const titleBlock = `${p.title}\nSHEET NO: ${p.sheet}\n` +
+                       DEMO_TEXT[0].text.split("\n").filter(l =>
+                         /ADDRESS|SEATTLE|KING|WA\s+\d{5}/.test(l)).join("\n");
+    return {
+      index: i, width: 792, height: 612,
+      text: p.text, title_block_text: titleBlock,
+    };
+  });
+  return {
+    pdfjs_doc: null,
+    page_count: pages.length,
+    pages,
+    full_text: pages.map(p => p.text).join("\n"),
+    is_demo: true,
+  };
+}
+
+/* ======================================================================
+   AGENTS
+   ====================================================================== */
+
+/* ---- Agent 1 · Surveyor --------------------------------------------- */
+async function agentSurveyor(ctx, emit){
+  emit.log("surveyor", "Scanning title blocks for jurisdiction signals…");
+  await wait(250);
+
+  const titleBlocks = ctx.doc.pages.map(p => p.title_block_text).filter(Boolean).join("\n");
+  const full = ctx.doc.full_text;
+
+  const stateVotes = {};
+  const cityVotes  = {};
+  const addresses  = [];
+
+  const CITY_STATE_ZIP = /([A-Za-z][A-Za-z.\s]{2,30}),\s*([A-Z]{2}|[A-Za-z]{4,14})\s+(\d{5})(?:-\d{4})?/g;
+  const STATE_IN_POSTAL = /\b,\s*([A-Z]{2})\s+\d{5}\b/g;
+
+  for(const [src, weight] of [[titleBlocks, 3], [full, 1]]){
+    let m;
+    CITY_STATE_ZIP.lastIndex = 0;
+    while((m = CITY_STATE_ZIP.exec(src)) !== null){
+      const city = m[1].trim().toLowerCase();
+      let st = null;
+      const su = m[2].toUpperCase();
+      if(US_STATES[su]) st = su;
+      else if(STATE_NAME_TO_ABBR[m[2].toLowerCase()]) st = STATE_NAME_TO_ABBR[m[2].toLowerCase()];
+      if(st){
+        stateVotes[st] = (stateVotes[st]||0) + weight;
+        addresses.push(`${m[1]}, ${st} ${m[3]}`);
+      }
+      if(MAJOR_CITIES[city]){
+        const key = MAJOR_CITIES[city][1];
+        cityVotes[key] = (cityVotes[key]||0) + weight;
+      }
+    }
+    STATE_IN_POSTAL.lastIndex = 0;
+    while((m = STATE_IN_POSTAL.exec(src)) !== null){
+      const st = m[1].toUpperCase();
+      if(US_STATES[st]) stateVotes[st] = (stateVotes[st]||0) + weight;
+    }
+    const lo = src.toLowerCase();
+    for(const [county, [st, cityKey]] of Object.entries(COUNTY_HINTS)){
+      const hits = (lo.match(new RegExp(county.replace(/[-]/g,"[- ]"), "g")) || []).length;
+      if(hits){
+        stateVotes[st] = (stateVotes[st]||0) + hits*weight;
+        cityVotes[cityKey] = (cityVotes[cityKey]||0) + hits*weight;
+      }
+    }
+    for(const [city, [st, key]] of Object.entries(MAJOR_CITIES)){
+      const re = new RegExp(`\\b${city.replace(/[.*+?^${}()|[\\]\\\\]/g,"\\$&")}\\b`, "i");
+      if(re.test(src)){
+        cityVotes[key] = (cityVotes[key]||0) + weight;
+        stateVotes[st] = (stateVotes[st]||0) + weight;
+      }
+    }
+  }
+
+  emit.log("surveyor",
+    addresses.length ? `Found ${addresses.length} address candidate(s).` :
+                       "No full CITY, ST ZIP pattern. Relying on other signals.",
+    addresses.length ? addresses.slice(0,3).join("  ·  ") : "");
+  await wait(260);
+
+  const chosenState = topKey(stateVotes);
+  let chosenCityKey = null;
+  if(Object.keys(cityVotes).length){
+    const sorted = Object.entries(cityVotes).sort((a,b) => b[1]-a[1]);
+    for(const [key] of sorted){
+      const entry = Object.values(MAJOR_CITIES).find(([s,k]) => k===key);
+      if(entry && (chosenState == null || entry[0] === chosenState)){
+        chosenCityKey = key;
+        break;
+      }
+    }
+  }
+
+  let confidence = 0;
+  if(chosenState && (stateVotes[chosenState]||0) >= 3) confidence = Math.min(.6 + .1*stateVotes[chosenState], .95);
+  else if(chosenState) confidence = .45;
+  if(chosenCityKey) confidence = Math.min(confidence + .1, .98);
+
+  const juris = {
+    state: chosenState,
+    state_name: US_STATES[chosenState] || "Unknown",
+    city_key: chosenCityKey,
+    city_display: chosenCityKey ? prettify(chosenCityKey) : null,
+    confidence,
+    address_candidates: addresses.slice(0,5),
+  };
+  ctx.jurisdiction = juris;
+
+  if(chosenState){
+    const where = chosenCityKey ? `${juris.city_display}, ${chosenState}`
+                                : `${juris.state_name} (${chosenState})`;
+    emit.logOk("surveyor", `Jurisdiction identified: ${where}`, `Confidence ${Math.round(confidence*100)}%.`);
+  } else {
+    emit.logWarn("surveyor", "Could not identify a specific jurisdiction.",
+      "Defaulting to IBC baseline. Add a clear project-address block to improve detection.");
+  }
+}
+
+/* ---- Agent 2 · Indexer --------------------------------------------- */
+const DISCIPLINE_PREFIX = {
+  A:"Architectural", AS:"Architectural", AD:"Architectural",
+  S:"Structural",
+  E:"Electrical",
+  M:"Mechanical",
+  P:"Plumbing",
+  FP:"Fire & Life Safety", FA:"Fire & Life Safety", LS:"Fire & Life Safety",
+  T:"Telecom", C:"Civil", L:"Landscape", G:"General", CS:"General",
+};
+const SHEET_RE = /\b(AS|AD|FP|FA|LS|CS|[ASEMPCLGT])[-\s]?(\d{1,3}(?:\.\d+)?)\b/;
+const KW_HINTS = [
+  [/\belectrical\b|\bone[-\s]?line\b|\bpanel\s*schedule/i, "Electrical"],
+  [/\bplumbing\b|\briser\s*diagram/i, "Plumbing"],
+  [/\bmechanical\b|\bHVAC\b|\bduct\b/i, "Mechanical"],
+  [/\bfire\s*(?:alarm|sprinkler|protection)|\bsprinkler\b/i, "Fire & Life Safety"],
+  [/\bstructural\b|\bfoundation\b|\bframing\s*plan/i, "Structural"],
+  [/\bfloor\s*plan|\belevation|\barchitectural\b/i, "Architectural"],
+  [/\bsite\s*plan|\bgrading\b|\bcivil\b/i, "Civil"],
+  [/\bcover\s*sheet|\bcode\s*analysis|\bindex\s*of\s*drawings/i, "General"],
+];
+
+async function agentIndexer(ctx, emit){
+  emit.log("indexer", "Cataloguing sheets by discipline prefix…");
+  await wait(220);
+
+  const index = [];
+  const counts = {};
+  for(const page of ctx.doc.pages){
+    let sheetNo = null;
+    for(const src of [page.title_block_text, page.text]){
+      const m = src.match(SHEET_RE);
+      if(m){ sheetNo = `${m[1].toUpperCase()}-${m[2]}`; break; }
+    }
+    let discipline = "General";
+    if(sheetNo){
+      const prefix = sheetNo.split("-")[0];
+      discipline = DISCIPLINE_PREFIX[prefix] || "General";
+    } else {
+      for(const [re, d] of KW_HINTS){ if(re.test(page.text)){ discipline = d; break; } }
+    }
+    index.push({
+      page_index: page.index,
+      sheet_number: sheetNo || `P${page.index+1}`,
+      discipline,
+    });
+    counts[discipline] = (counts[discipline]||0) + 1;
+  }
+  ctx.sheet_index = index;
+
+  for(const [d,c] of Object.entries(counts).sort((a,b)=>b[1]-a[1])){
+    emit.log("indexer", `${d}: ${c} sheet(s)`);
+    await wait(80);
+  }
+}
+
+/* ---- Agent 3 · Librarian ------------------------------------------- */
+async function agentLibrarian(ctx, emit){
+  const totalAvail =
+    IBC_BASELINE.length
+    + Object.values(STATE_AMENDMENTS).reduce((a,b) => a+b.length, 0)
+    + Object.values(CITY_AMENDMENTS).reduce((a,b) => a+b.length, 0);
+  emit.log("librarian", `Loaded code knowledge base (${totalAvail} rules).`);
+  await wait(200);
+
+  const juris = ctx.jurisdiction || {};
+  const rules = [...IBC_BASELINE];
+  if(juris.state && STATE_AMENDMENTS[juris.state]) rules.push(...STATE_AMENDMENTS[juris.state]);
+  if(juris.city_key && CITY_AMENDMENTS[juris.city_key]) rules.push(...CITY_AMENDMENTS[juris.city_key]);
+  ctx.applicable_rules = rules;
+
+  const byDisc = {};
+  for(const r of rules) byDisc[r.discipline] = (byDisc[r.discipline]||0) + 1;
+
+  let header = "IBC baseline";
+  if(juris.state) header += ` + ${juris.state} amendments`;
+  if(juris.city_key) header += ` + ${juris.city_display} ordinances`;
+  emit.logOk("librarian", `Assembled rule set: ${header}`, `${rules.length} rules to check.`);
+  await wait(180);
+
+  for(const [d,c] of Object.entries(byDisc).sort((a,b)=>b[1]-a[1])){
+    emit.log("librarian", `   ${d}: ${c} rule(s)`);
+    await wait(50);
+  }
+}
+
+/* ---- Specialists (Architectural, Structural, MEP, Fire/LS) --------- */
+const SPECIALIST_SPECS = [
+  { id:"arch_auditor", role:"Architectural Reviewer", disciplines:["Architectural","Accessibility","General","Energy"] },
+  { id:"str_auditor",  role:"Structural Reviewer",    disciplines:["Structural"] },
+  { id:"mep_auditor",  role:"MEP Reviewer",           disciplines:["Electrical","Mechanical","Plumbing"] },
+  { id:"fls_auditor",  role:"Fire & Life Safety Reviewer", disciplines:["Fire & Life Safety"] },
+];
+
+async function runSpecialist(spec, ctx, emit){
+  const rules = (ctx.applicable_rules || []).filter(r => spec.disciplines.includes(r.discipline));
+  if(!rules.length){
+    emit.log(spec.id, `No rules in scope for ${spec.role}.`);
+    return [];
+  }
+  emit.log(spec.id, `Auditing ${rules.length} rule(s) — ${spec.disciplines.join(", ")}.`);
+  await wait(180);
+
+  const scopePages = (ctx.sheet_index || [])
+    .filter(e => spec.disciplines.includes(e.discipline))
+    .map(e => e.page_index);
+  const scopeText = scopePages.length
+    ? scopePages.map(i => ctx.doc.pages[i].text).join("\n")
+    : ctx.doc.full_text;
+  const full = ctx.doc.full_text;
+
+  const findings = [];
+  for(let i=0; i<rules.length; i++){
+    const rule = rules[i];
+    const f = evaluateRule(rule, scopeText, full);
+    findings.push({...f, reviewer: spec.role});
+
+    if(i < 5 || i === rules.length - 1){
+      const sev = f.status === "pass" ? "logOk" :
+                  f.status === "fail" ? "logFail" :
+                  f.status === "warn" ? "logWarn" : "log";
+      emit[sev](spec.id, `${f.rule_id} — ${f.status.toUpperCase()}`,
+        `${f.code_ref}: ${f.summary}`);
+      await wait(60);
+    }
+  }
+  return findings;
+}
+
+function evaluateRule(rule, scopeText, fullText){
+  const check = rule.check;
+  const base = {
+    rule_id: rule.id,
+    code_ref: rule.code_ref,
+    description: rule.description,
+    discipline: rule.discipline,
+    severity: rule.severity || "moderate",
+  };
+
+  if(check.type === "required_keyword" || check.type === "required_note"){
+    const hits = [];
+    for(const pat of check.patterns){
+      const m = fullText.match(pat);
+      if(m) hits.push(m[0]);
+    }
+    if(hits.length){
+      return {...base, status:"pass",
+        summary: `Required ${check.type==="required_note"?"note":"keyword"}(s) present: ${uniq(hits).slice(0,3).join(", ")}`,
+        evidence: hits.slice(0,3)};
+    }
+    return {...base, status:"fail",
+      summary: `Required ${check.type==="required_note"?"note":"keyword"} not found. Expected: ${check.patterns.slice(0,3).map(p => p.source).join(" | ")}`,
+      evidence: []};
+  }
+
+  if(check.type === "min_dimension" || check.type === "max_dimension" || check.type === "range_dimension"){
+    const subject = check.subject.toLowerCase();
+    const aliases = [subject, ...(check.aliases||[])].map(s => s.toLowerCase());
+    const found = [];
+    for(const src of [scopeText, fullText]){
+      SUBJ_DIM_RE.lastIndex = 0;
+      let m;
+      while((m = SUBJ_DIM_RE.exec(src)) !== null){
+        const subj = m[1].trim().toLowerCase();
+        if(!aliases.some(a => subj.includes(a))) continue;
+        const raw = m[2].trim();
+        const val = dimToInches(raw);
+        if(val != null) found.push({raw, val});
+      }
+    }
+    // de-dupe
+    const seen = new Set();
+    const unique = [];
+    for(const f of found){
+      const k = f.raw + "|" + f.val.toFixed(2);
+      if(seen.has(k)) continue;
+      seen.add(k); unique.push(f);
+    }
+
+    if(!unique.length){
+      return {...base, status:"warn",
+        summary: `No labeled dimension for '${subject}' detected; manual verification recommended.`,
+        evidence: []};
+    }
+
+    if(check.type === "min_dimension"){
+      const need = check.min_inches;
+      const bad = unique.filter(f => f.val < need);
+      if(bad.length){
+        return {...base, status:"fail",
+          summary: `${cap(subject)} dimension(s) below ${need}" minimum: ` +
+                   bad.slice(0,3).map(f => `${f.raw} (${f.val.toFixed(1)}")`).join(", "),
+          evidence: bad.slice(0,5).map(f => f.raw)};
+      }
+      return {...base, status:"pass",
+        summary: `All detected ${subject} dimensions meet the ${need}" minimum.`,
+        evidence: unique.slice(0,3).map(f => f.raw)};
+    }
+    if(check.type === "max_dimension"){
+      const cap_ = check.max_inches;
+      const bad = unique.filter(f => f.val > cap_);
+      if(bad.length){
+        return {...base, status:"fail",
+          summary: `${cap(subject)} exceeds ${cap_}" max: ` +
+                   bad.slice(0,3).map(f => `${f.raw} (${f.val.toFixed(1)}")`).join(", ")};
+      }
+      return {...base, status:"pass", summary: `${cap(subject)} dimensions within ${cap_}" max.`};
+    }
+    // range
+    const bad = unique.filter(f => f.val < check.min_inches || f.val > check.max_inches);
+    if(bad.length){
+      return {...base, status:"fail",
+        summary: `${cap(subject)} outside ${check.min_inches}"–${check.max_inches}" range: ` +
+                 bad.slice(0,3).map(f => `${f.raw} (${f.val.toFixed(1)}")`).join(", ")};
+    }
+    return {...base, status:"pass",
+      summary: `${cap(subject)} dimensions within ${check.min_inches}–${check.max_inches}".`};
+  }
+
+  return {...base, status:"info", summary:"Unknown check type — skipped."};
+}
+
+/* ---- Agent 7 · Chief Reviewer -------------------------------------- */
+const SEV_W = { critical:5, major:3, moderate:1, minor:.5 };
+function gradeFor(s){ return s>=95?"A":s>=85?"B":s>=70?"C":s>=55?"D":"F"; }
+
+async function agentChief(ctx, findings, emit){
+  emit.log("chief", `Consolidating ${findings.length} finding(s).`,
+    "De-duplicating, weighting by severity, computing score.");
+  await wait(220);
+
+  const seen = {};
+  const rank = { fail:3, warn:2, pass:1, info:0 };
+  for(const f of findings){
+    if(!seen[f.rule_id] || rank[f.status] > rank[seen[f.rule_id].status]){
+      seen[f.rule_id] = f;
+    }
+  }
+  const final = Object.values(seen);
+
+  let total = 0, earned = 0;
+  const counts = { pass:0, fail:0, warn:0, info:0 };
+  const byDisc = {};
+  for(const f of final){
+    const w = SEV_W[f.severity] || 1;
+    total += w;
+    if(f.status==="pass") earned += w;
+    else if(f.status==="warn") earned += w*.5;
+    counts[f.status] = (counts[f.status]||0) + 1;
+    byDisc[f.discipline] = byDisc[f.discipline] || { pass:0, fail:0, warn:0, info:0 };
+    byDisc[f.discipline][f.status]++;
+  }
+  const score = total ? Math.round((earned/total)*100 * 10)/10 : 0;
+  const grade = gradeFor(score);
+
+  const report = {
+    generated_at: new Date().toISOString(),
+    jurisdiction: ctx.jurisdiction,
+    sheet_index: ctx.sheet_index,
+    summary: {
+      total_rules: final.length,
+      pass: counts.pass, fail: counts.fail, warn: counts.warn, info: counts.info,
+      score, grade,
+    },
+    by_discipline: byDisc,
+    findings: final.sort((a,b) =>
+      ({fail:0, warn:1, info:2, pass:3}[a.status] - {fail:0, warn:1, info:2, pass:3}[b.status])
+      || ((SEV_W[b.severity]||1) - (SEV_W[a.severity]||1))
+    ),
+  };
+
+  emit.logOk("chief", `Compliance score: ${score} / 100  —  Grade ${grade}`,
+    `${counts.pass} pass · ${counts.warn} warn · ${counts.fail} fail`);
+  const crit = final.filter(f => f.status==="fail" && f.severity==="critical");
+  if(crit.length){
+    await wait(200);
+    emit.logFail("chief", `${crit.length} CRITICAL issue(s) identified`,
+      crit.slice(0,3).map(f => f.code_ref).join(" · "));
+  }
+  return report;
+}
+
+/* ======================================================================
+   PIPELINE
+   ====================================================================== */
+const ROSTER = [
+  { id:"system",     name:"Intake",             role:"Orchestrator",              num:"00" },
+  { id:"surveyor",   name:"The Surveyor",       role:"Jurisdiction Analyst",      num:"01" },
+  { id:"indexer",    name:"The Indexer",        role:"Sheet Cataloger",           num:"02" },
+  { id:"librarian",  name:"The Librarian",      role:"Code Retrieval",            num:"03" },
+  { id:"arch_auditor", name:"Architectural", role:"Arch · Access · Energy · General", num:"04" },
+  { id:"str_auditor",  name:"Structural",    role:"Structural Specialist",       num:"05" },
+  { id:"mep_auditor",  name:"MEP",           role:"Elec · Mech · Plumb",         num:"06" },
+  { id:"fls_auditor",  name:"Fire · Life-Safety", role:"FLS Specialist",        num:"07" },
+  { id:"chief",      name:"Chief Reviewer",     role:"Synthesis & Report",        num:"08" },
+];
+
+function renderRoster(){
+  const el = document.getElementById("agent-list");
+  el.innerHTML = ROSTER.map(a => `
+    <div class="agent" data-agent="${a.id}">
+      <div class="dot">${a.num}</div>
+      <div class="name">${a.name}<span class="role">${a.role}</span></div>
+      <div class="state">Idle</div>
+    </div>`).join("");
+}
+
+function setAgentState(id, state){
+  const el = document.querySelector(`.agent[data-agent="${id}"]`);
+  if(!el) return;
+  el.classList.remove("working","done");
+  if(state === "working" || state === "done") el.classList.add(state);
+  el.querySelector(".state").textContent =
+    state === "working" ? "Working" : state === "done" ? "Complete" : "Idle";
+}
+
+const logStream = () => document.getElementById("log-stream");
+function pushLog(cls, who, msg, det){
+  const ts = new Date();
+  const h = String(ts.getHours()).padStart(2,"0");
+  const m = String(ts.getMinutes()).padStart(2,"0");
+  const s = String(ts.getSeconds()).padStart(2,"0");
+  const ms = String(ts.getMilliseconds()).padStart(3,"0");
+  const row = document.createElement("div");
+  row.className = `log-entry ${cls}`;
+  row.innerHTML = `
+    <span class="ts">${h}:${m}:${s}.${ms.slice(0,2)}</span>
+    <span class="who">${who}</span>
+    <span class="msg">${escapeHtml(msg)}${det?`<span class="det">${escapeHtml(det)}</span>`:""}</span>`;
+  const ls = logStream();
+  ls.appendChild(row);
+  ls.scrollTop = ls.scrollHeight;
+  const c = document.getElementById("log-count");
+  if(c) c.textContent = `${ls.children.length} entries`;
+}
+
+function emitter(){
+  return {
+    log:     (who, msg, det) => pushLog("",     prettyAgent(who), msg, det),
+    logOk:   (who, msg, det) => pushLog("ok",   prettyAgent(who), msg, det),
+    logFail: (who, msg, det) => pushLog("fail", prettyAgent(who), msg, det),
+    logWarn: (who, msg, det) => pushLog("warn", prettyAgent(who), msg, det),
+    sys:     (msg, det)      => pushLog("sys",  "System", msg, det),
+  };
+}
+
+function prettyAgent(id){
+  const r = ROSTER.find(x => x.id === id);
+  return r ? r.name.toUpperCase() : id.toUpperCase();
+}
+
+async function runPipeline(doc, fileName){
+  document.getElementById("stage-intake").style.display = "none";
+  document.getElementById("stage-pipeline").classList.add("active");
+  document.getElementById("file-name").textContent = fileName;
+  renderRoster();
+
+  const emit = emitter();
+  const t0 = performance.now();
+  const elapsed = setInterval(() => {
+    const s = ((performance.now() - t0)/1000).toFixed(1);
+    document.getElementById("elapsed").textContent = `${s} s`;
+  }, 100);
+
+  const ctx = { doc };
+
+  // Phase 0
+  setAgentState("system", "working");
+  emit.sys("Plan set received", `${doc.page_count} page(s), ~${doc.full_text.length.toLocaleString()} chars extracted.`);
+  await wait(250);
+  setAgentState("system", "done");
+
+  // Phase 1-3: sequential
+  for(const phase of [
+    ["surveyor",  agentSurveyor],
+    ["indexer",   agentIndexer],
+    ["librarian", agentLibrarian],
+  ]){
+    setAgentState(phase[0], "working");
+    await phase[1](ctx, emit);
+    setAgentState(phase[0], "done");
+    await wait(150);
+  }
+
+  // Phase 4: 4 specialists in parallel
+  emit.sys("Dispatching 4 specialists in parallel",
+    "Architectural · Structural · MEP · Fire & Life Safety");
+  for(const s of SPECIALIST_SPECS) setAgentState(s.id, "working");
+  const specResults = await Promise.all(SPECIALIST_SPECS.map(s => runSpecialist(s, ctx, emit)));
+  for(const s of SPECIALIST_SPECS) setAgentState(s.id, "done");
+  const allFindings = specResults.flat();
+
+  // Phase 5: chief
+  setAgentState("chief", "working");
+  const report = await agentChief(ctx, allFindings, emit);
+  setAgentState("chief", "done");
+
+  clearInterval(elapsed);
+  emit.sys("Analysis complete", `Total time: ${((performance.now()-t0)/1000).toFixed(1)}s`);
+
+  await wait(700);
+  renderReport(report, doc, fileName);
+}
+
+/* ======================================================================
+   REPORT VIEW
+   ====================================================================== */
+let CURRENT_REPORT = null;
+let CURRENT_DOC = null;
+let CURRENT_FILE = "";
+let CURRENT_FILTER = "all";
+
+function renderReport(report, doc, fileName){
+  CURRENT_REPORT = report;
+  CURRENT_DOC = doc;
+  CURRENT_FILE = fileName;
+
+  document.getElementById("stage-pipeline").classList.remove("active");
+  document.getElementById("stage-report").classList.add("active");
+
+  const j = report.jurisdiction || {};
+  let where = "Unknown";
+  if(j.city_display && j.state) where = `${j.city_display}, ${j.state}`;
+  else if(j.state_name) where = j.state_name;
+  document.getElementById("sum-juris").textContent = where;
+  document.getElementById("sum-juris-sub").textContent =
+    j.confidence != null ? `Detected at ${Math.round(j.confidence*100)}% confidence` :
+    "Defaulting to IBC baseline";
+
+  const s = report.summary;
+  document.getElementById("sum-score").textContent = s.score;
+  document.getElementById("sum-score-sub").textContent =
+    s.fail ? `${s.fail} failing check${s.fail===1?"":"s"} outweigh any passes`
+           : s.warn ? `Minor warnings — overall solid set`
+           : `Plan set passes all checked rules`;
+
+  document.getElementById("sum-pass").textContent = s.pass;
+  document.getElementById("sum-warn").textContent = s.warn;
+  document.getElementById("sum-fail").textContent = s.fail;
+
+  const g = document.getElementById("sum-grade");
+  g.textContent = s.grade;
+  g.className = "grade-badge " + s.grade;
+
+  document.getElementById("sum-grade-sub").textContent =
+    s.grade === "A" ? "Submittal-ready" :
+    s.grade === "B" ? "Minor revisions" :
+    s.grade === "C" ? "Material revisions" :
+    s.grade === "D" ? "Significant rework" : "Resubmittal required";
+
+  renderFindings();
+
+  // PDF preview (or demo placeholder)
+  if(doc.is_demo){
+    drawDemoPreview(0);
+  } else if(doc.pdfjs_doc){
+    pdfRender(1);
+  }
+
+  document.getElementById("footer-stats").textContent =
+    `${s.total_rules} rules · ${report.sheet_index?.length || 0} sheets · ${where}`;
+
+  window.scrollTo({top:0, behavior:"smooth"});
+}
+
+function renderFindings(){
+  const list = document.getElementById("findings-list");
+  let fs = CURRENT_REPORT.findings;
+  if(CURRENT_FILTER === "fail") fs = fs.filter(f => f.status==="fail");
+  else if(CURRENT_FILTER === "warn") fs = fs.filter(f => f.status==="warn");
+  else if(CURRENT_FILTER === "pass") fs = fs.filter(f => f.status==="pass");
+  else if(CURRENT_FILTER === "critical") fs = fs.filter(f => f.severity==="critical");
+
+  if(!fs.length){
+    list.innerHTML = `<div style="padding:48px; text-align:center; color:var(--ink-mute); font-style:italic;">No findings match this filter.</div>`;
+    return;
+  }
+  list.innerHTML = fs.map(f => `
+    <div class="finding">
+      <div class="fhead">
+        <span class="badge ${f.status}">${f.status}</span>
+        <span class="severity-dot ${f.severity}" title="${f.severity}"></span>
+        <span class="mono" style="font-size:11px; color:var(--ink-mute); text-transform:uppercase; letter-spacing:.14em;">${f.discipline}</span>
+        <span class="rule-id">${f.rule_id}</span>
+      </div>
+      <div class="code-ref">${f.code_ref}</div>
+      <div class="desc">${escapeHtml(f.description)}</div>
+      <div class="sum">${escapeHtml(f.summary)}</div>
+      ${f.evidence && f.evidence.length ?
+        `<div class="ev">Evidence: ${f.evidence.slice(0,3).map(escapeHtml).join(" · ")}</div>` : ""}
+    </div>
+  `).join("");
+}
+
+document.getElementById("filter-bar").addEventListener("click", e => {
+  const chip = e.target.closest(".chip");
+  if(!chip) return;
+  document.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+  chip.classList.add("active");
+  CURRENT_FILTER = chip.dataset.filter;
+  renderFindings();
+});
+
+/* ---- PDF preview rendering ---- */
+let PDF_CURRENT_PAGE = 1;
+async function pdfRender(pageNum){
+  const pdf = CURRENT_DOC.pdfjs_doc;
+  if(!pdf) return;
+  PDF_CURRENT_PAGE = Math.max(1, Math.min(pdf.numPages, pageNum));
+  const page = await pdf.getPage(PDF_CURRENT_PAGE);
+  const container = document.getElementById("pdf-canvas-wrap");
+  const scale = Math.min(2, (container.clientWidth - 40) / page.getViewport({scale:1}).width);
+  const viewport = page.getViewport({scale});
+  const canvas = document.getElementById("pdf-canvas");
+  const ctx = canvas.getContext("2d");
+  canvas.width = viewport.width;
+  canvas.height = viewport.height;
+  await page.render({canvasContext: ctx, viewport}).promise;
+  document.getElementById("pdf-page").textContent = `${PDF_CURRENT_PAGE} / ${pdf.numPages}`;
+  document.getElementById("pdf-prev").disabled = PDF_CURRENT_PAGE <= 1;
+  document.getElementById("pdf-next").disabled = PDF_CURRENT_PAGE >= pdf.numPages;
+}
+function drawDemoPreview(pageIdx){
+  const canvas = document.getElementById("pdf-canvas");
+  const W = 760, H = 560;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fafaf4";
+  ctx.fillRect(0,0,W,H);
+  // border
+  ctx.strokeStyle = "#0e1a2b"; ctx.lineWidth = 2;
+  ctx.strokeRect(10,10,W-20,H-20);
+  ctx.strokeStyle = "#1a3f6b"; ctx.lineWidth = 1;
+  ctx.strokeRect(18,18,W-36,H-36);
+  // title
+  const page = DEMO_TEXT[pageIdx];
+  ctx.fillStyle = "#0e1a2b";
+  ctx.font = "600 20px 'EB Garamond', serif";
+  ctx.fillText(page.title, 40, 52);
+  ctx.font = "11px 'JetBrains Mono', monospace";
+  ctx.fillStyle = "#556378";
+  ctx.fillText(`SHEET ${page.sheet}  ·  DEMO — SYNTHETIC PLAN SET`, 40, 70);
+  // body
+  ctx.font = "12px 'JetBrains Mono', monospace";
+  ctx.fillStyle = "#2b3a52";
+  const lines = page.text.split("\n");
+  let y = 100;
+  for(const ln of lines){
+    if(y > H - 100) break;
+    ctx.fillText(ln.slice(0, 80), 40, y);
+    y += 16;
+  }
+  // title block
+  ctx.strokeStyle = "#0e1a2b"; ctx.lineWidth = 1.5;
+  ctx.strokeRect(W-260, H-110, 230, 80);
+  ctx.font = "10px 'JetBrains Mono', monospace";
+  ctx.fillStyle = "#0e1a2b";
+  ctx.fillText("SUNRISE COMMERCIAL TI", W-250, H-90);
+  ctx.fillText("1420 4TH AVENUE", W-250, H-76);
+  ctx.fillText("SEATTLE, WA 98101", W-250, H-62);
+  ctx.fillText(`SHEET ${page.sheet}`, W-250, H-44);
+
+  document.getElementById("pdf-page").textContent = `${pageIdx+1} / ${DEMO_TEXT.length}`;
+  document.getElementById("pdf-prev").disabled = pageIdx <= 0;
+  document.getElementById("pdf-next").disabled = pageIdx >= DEMO_TEXT.length-1;
+  PDF_CURRENT_PAGE = pageIdx+1;
+}
+
+document.getElementById("pdf-prev").addEventListener("click", () => {
+  if(CURRENT_DOC.is_demo) drawDemoPreview(PDF_CURRENT_PAGE - 2);
+  else pdfRender(PDF_CURRENT_PAGE - 1);
+});
+document.getElementById("pdf-next").addEventListener("click", () => {
+  if(CURRENT_DOC.is_demo) drawDemoPreview(PDF_CURRENT_PAGE);
+  else pdfRender(PDF_CURRENT_PAGE + 1);
+});
+
+/* ======================================================================
+   EXPORTS
+   ====================================================================== */
+document.getElementById("btn-csv").addEventListener("click", () => {
+  if(!CURRENT_REPORT) return;
+  const rows = [[
+    "rule_id","code_ref","discipline","severity","status","summary","evidence","description"
+  ]];
+  for(const f of CURRENT_REPORT.findings){
+    rows.push([
+      f.rule_id, f.code_ref, f.discipline, f.severity, f.status,
+      f.summary, (f.evidence || []).join("; "), f.description
+    ]);
+  }
+  const csv = rows.map(r => r.map(csvCell).join(",")).join("\n");
+  downloadBlob(csv, "text/csv", `audit_${stamp()}.csv`);
+});
+
+document.getElementById("btn-pdf").addEventListener("click", () => {
+  if(!CURRENT_REPORT) return;
+  buildPdfReport(CURRENT_REPORT, CURRENT_FILE);
+});
+
+function buildPdfReport(report, fileName){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit:"pt", format:"letter" });
+  const W = doc.internal.pageSize.getWidth();
+  const H = doc.internal.pageSize.getHeight();
+  const M = 48;
+  let y = M;
+
+  // Header band
+  doc.setFillColor(14,26,43);
+  doc.rect(0,0,W,44,"F");
+  doc.setTextColor(255);
+  doc.setFont("helvetica","bold"); doc.setFontSize(14);
+  doc.text("PLAN COMPLIANCE AUDIT", M, 28);
+  doc.setFont("helvetica","normal"); doc.setFontSize(9);
+  doc.text(new Date().toLocaleString(), W - M, 28, {align:"right"});
+  y = 64;
+
+  // Jurisdiction
+  const j = report.jurisdiction || {};
+  let where = "Unknown jurisdiction";
+  if(j.city_display && j.state) where = `${j.city_display}, ${j.state}`;
+  else if(j.state_name) where = j.state_name;
+  doc.setTextColor(14,26,43);
+  doc.setFont("helvetica","bold"); doc.setFontSize(11);
+  doc.text(`Jurisdiction: ${where}`, M, y); y += 14;
+  doc.setFont("helvetica","normal"); doc.setFontSize(9);
+  doc.setTextColor(85,99,120);
+  doc.text(`Source file: ${fileName}     ·     Detection confidence: ${Math.round((j.confidence||0)*100)}%`, M, y);
+  y += 22;
+
+  // Score band
+  const s = report.summary;
+  doc.setFillColor(244,245,249);
+  doc.rect(M, y, W - M*2, 64, "F");
+  doc.setDrawColor(209,213,222);
+  doc.rect(M, y, W - M*2, 64);
+  doc.setTextColor(85,99,120); doc.setFontSize(8); doc.setFont("helvetica","bold");
+  doc.text("COMPLIANCE SCORE", M+12, y+18);
+  doc.text("BREAKDOWN",        M+200, y+18);
+  doc.text("GRADE",             W - M - 60, y+18);
+  doc.setTextColor(14,26,43); doc.setFontSize(22);
+  doc.text(String(s.score), M+12, y+48);
+  doc.setFontSize(11); doc.setFont("helvetica","normal");
+  doc.text("/ 100", M+70, y+48);
+  doc.setFontSize(10);
+  doc.setTextColor(31,138,59);  doc.text(`${s.pass} pass`, M+200, y+44);
+  doc.setTextColor(217,138,30); doc.text(`${s.warn} warn`, M+260, y+44);
+  doc.setTextColor(198,40,40);  doc.text(`${s.fail} fail`, M+320, y+44);
+  doc.setTextColor(14,26,43); doc.setFontSize(28); doc.setFont("helvetica","bold");
+  doc.text(s.grade, W - M - 40, y+50);
+  y += 86;
+
+  // Findings
+  doc.setTextColor(14,26,43); doc.setFontSize(11); doc.setFont("helvetica","bold");
+  doc.text("Findings (ordered by severity):", M, y); y += 16;
+
+  doc.setFontSize(9); doc.setFont("helvetica","normal");
+  const STATUS_RGB = { pass:[31,138,59], fail:[198,40,40], warn:[217,138,30], info:[85,99,120] };
+
+  for(const f of report.findings){
+    if(y > H - 60){ doc.addPage(); y = M; }
+    const [r,g,b] = STATUS_RGB[f.status] || [0,0,0];
+    doc.setFillColor(r,g,b);
+    doc.rect(M, y - 9, 42, 13, "F");
+    doc.setTextColor(255); doc.setFontSize(8); doc.setFont("helvetica","bold");
+    doc.text(f.status.toUpperCase(), M+4, y);
+    doc.setTextColor(14,26,43); doc.setFontSize(9);
+    doc.text(`${f.rule_id}  ·  ${f.code_ref}  ·  ${f.discipline}  (${f.severity})`, M+50, y);
+    y += 13;
+    doc.setFont("helvetica","normal"); doc.setFontSize(8.5); doc.setTextColor(70,80,100);
+    const descLines = doc.splitTextToSize(f.description, W - M*2 - 50);
+    for(const l of descLines){ if(y > H - 40){doc.addPage(); y = M;} doc.text(l, M+50, y); y += 10; }
+    doc.setTextColor(14,26,43);
+    const sumLines = doc.splitTextToSize("→ " + f.summary, W - M*2 - 50);
+    for(const l of sumLines){ if(y > H - 40){doc.addPage(); y = M;} doc.text(l, M+50, y); y += 10; }
+    y += 6;
+  }
+
+  doc.save(`audit_${stamp()}.pdf`);
+}
+
+/* ======================================================================
+   RESTART
+   ====================================================================== */
+document.getElementById("btn-restart").addEventListener("click", () => {
+  document.getElementById("stage-report").classList.remove("active");
+  document.getElementById("stage-intake").style.display = "";
+  document.getElementById("progress-wrap").classList.remove("show");
+  document.getElementById("progress-bar").style.width = "0%";
+  document.getElementById("log-stream").innerHTML = "";
+  document.getElementById("file-input").value = "";
+  CURRENT_REPORT = null; CURRENT_DOC = null;
+  window.scrollTo({top:0, behavior:"smooth"});
+});
+
+/* ======================================================================
+   UPLOAD HANDLING
+   ====================================================================== */
+const drop = document.getElementById("drop");
+const fileInput = document.getElementById("file-input");
+
+drop.addEventListener("click", () => fileInput.click());
+drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("hot"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("hot"));
+drop.addEventListener("drop", e => {
+  e.preventDefault(); drop.classList.remove("hot");
+  if(e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener("change", e => {
+  if(e.target.files.length) handleFile(e.target.files[0]);
+});
+
+document.getElementById("demo-link").addEventListener("click", async () => {
+  const pw = document.getElementById("progress-wrap");
+  pw.classList.add("show");
+  animateProgress("Loading demo plan set…", 0, 100, 500);
+  await wait(650);
+  pw.classList.remove("show");
+  const doc = buildDemoDoc();
+  await runPipeline(doc, "DEMO · Seattle WA Tenant Improvement.pdf");
+});
+
+async function handleFile(file){
+  if(!file.name.toLowerCase().endsWith(".pdf") && file.type !== "application/pdf"){
+    alert("Please select a PDF file.");
+    return;
+  }
+  const pw = document.getElementById("progress-wrap");
+  const bar = document.getElementById("progress-bar");
+  const lbl = document.getElementById("progress-label");
+  const pct = document.getElementById("progress-pct");
+  pw.classList.add("show");
+  lbl.textContent = "Reading PDF…";
+  bar.style.width = "0%"; pct.textContent = "0%";
+
+  // Use FileReader with progress
+  const ab = await new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onprogress = e => {
+      if(e.lengthComputable){
+        const p = Math.round(e.loaded / e.total * 60);
+        bar.style.width = p + "%"; pct.textContent = p + "%";
+      }
+    };
+    r.onload  = () => res(r.result);
+    r.onerror = () => rej(r.error);
+    r.readAsArrayBuffer(file);
+  });
+  lbl.textContent = "Extracting text…"; bar.style.width = "80%"; pct.textContent = "80%";
+
+  const doc = await extractPdf(ab);
+  bar.style.width = "100%"; pct.textContent = "100%"; lbl.textContent = "Launching pipeline…";
+  await wait(350);
+  pw.classList.remove("show");
+  await runPipeline(doc, file.name);
+}
+
+function animateProgress(label, from, to, ms){
+  const bar = document.getElementById("progress-bar");
+  const lbl = document.getElementById("progress-label");
+  const pct = document.getElementById("progress-pct");
+  lbl.textContent = label;
+  const t0 = performance.now();
+  (function tick(){
+    const p = Math.min(1, (performance.now()-t0)/ms);
+    const v = Math.round(from + (to-from)*p);
+    bar.style.width = v + "%"; pct.textContent = v + "%";
+    if(p < 1) requestAnimationFrame(tick);
+  })();
+}
+
+/* ======================================================================
+   UTILITIES
+   ====================================================================== */
+function wait(ms){ return new Promise(r => setTimeout(r, ms)); }
+function cap(s){ return s.charAt(0).toUpperCase() + s.slice(1); }
+function uniq(a){ return [...new Set(a)]; }
+function topKey(obj){
+  const e = Object.entries(obj);
+  if(!e.length) return null;
+  e.sort((a,b) => b[1]-a[1]);
+  return e[0][0];
+}
+function prettify(key){
+  return key.split("_").map(w => w.charAt(0) + w.slice(1).toLowerCase()).join(" ");
+}
+function escapeHtml(s){
+  return String(s||"").replace(/[&<>"']/g, m =>
+    ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[m]));
+}
+function csvCell(v){
+  const s = String(v==null?"":v);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g,'""')}"` : s;
+}
+function downloadBlob(content, mime, name){
+  const blob = new Blob([content], {type:mime});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function stamp(){
+  const d = new Date();
+  return `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,"0")}${String(d.getDate()).padStart(2,"0")}_${String(d.getHours()).padStart(2,"0")}${String(d.getMinutes()).padStart(2,"0")}`;
+}
+</script>
+</body>
+</html>
